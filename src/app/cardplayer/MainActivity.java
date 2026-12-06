@@ -132,7 +132,40 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     GradientDrawable nightGlow;
     int lastNightMode = -1;
     int shownVolume = -1;
-    ValueAnimator fade;
+    /**
+     * Fade-in at the start of a track. Stepped by a Handler, not a ValueAnimator: animators only move when the screen
+     * draws a frame, so with the screen off the next track started at volume 0 and stayed silent.
+     */
+    final Handler fadeH = new Handler(android.os.Looper.getMainLooper());
+    long fadeStart;
+    boolean fading;
+    final Runnable fadeStep = new Runnable() {
+        @Override public void run() {
+            if (!fading) return;
+            float t = (SystemClock.elapsedRealtime() - fadeStart) / 1200f;
+            if (t >= 1f || !ready()) {
+                fading = false;
+                setPlayerVolume(1f);
+                return;
+            }
+            setPlayerVolume(t);
+            fadeH.postDelayed(this, 40);
+        }
+    };
+
+    /** Playing (or about to): keep PlaybackService running so Android doesn't stop the music with the screen off. */
+    boolean serviceOn;
+    void syncPlaybackService() {
+        boolean on = (preparing && wantPlay) || (ready() && mp.isPlaying());
+        if (on == serviceOn) return;
+        serviceOn = on;
+        if (on) PlaybackService.start(this); else PlaybackService.stop(this);
+    }
+
+    void cancelFade() {
+        fading = false;
+        fadeH.removeCallbacks(fadeStep);
+    }
     ObjectAnimator breathe;
     int themeToken;
 
@@ -850,6 +883,8 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         super.onDestroy();
         stopFinding();
         h.removeCallbacksAndMessages(null);
+        cancelFade();
+        PlaybackService.stop(this);
         if (receiversOn) {
             try { unregisterReceiver(batteryReceiver); } catch (Exception ignored) { }
             try { unregisterReceiver(noisyReceiver); } catch (Exception ignored) { }
@@ -1382,6 +1417,10 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     }
 
     void onTrackDone() {
+        // The old player's wake lock goes with it: hold one briefly so the phone can't doze off before the next starts.
+        try {
+            ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WalkieTales:next").acquire(10_000);
+        } catch (Exception ignored) { }
         if (index + 1 < tracks.size()) {
             startTrack(index + 1, 0, true, 0);
         } else if (repeats()) {
@@ -1416,14 +1455,13 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         }
         audio.requestAudioFocus(focusRequest);
         enforceVolumeCap();
-        if (fade != null) fade.cancel();
+        cancelFade();
         if (prefs.getBoolean("fade_in", true)) {
             setPlayerVolume(0f);
             mp.start();
-            fade = ValueAnimator.ofFloat(0f, 1f);
-            fade.setDuration(1200);
-            fade.addUpdateListener(an -> setPlayerVolume((float) an.getAnimatedValue()));
-            fade.start();
+            fading = true;
+            fadeStart = SystemClock.elapsedRealtime();
+            fadeH.postDelayed(fadeStep, 40);
         } else {
             setPlayerVolume(1f);
             mp.start();
@@ -1493,7 +1531,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     }
 
     void pause() {
-        if (fade != null) fade.cancel();
+        cancelFade();
         wantPlay = false;
         try { if (ready() && mp.isPlaying()) mp.pause(); } catch (Exception ignored) { }
         savePosition();
@@ -1636,7 +1674,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
                 setPlayerVolume(1f);
                 flash("Goodnight", 6000);
                 h.postDelayed(dim, 4000);
-            } else if (left < 15_000 && ready() && mp.isPlaying() && (fade == null || !fade.isRunning())) {
+            } else if (left < 15_000 && ready() && mp.isPlaying() && !fading) {
                 setPlayerVolume(left / 15_000f);
             }
         }
@@ -2834,6 +2872,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
     }
 
     void updateUi() {
+        syncPlaybackService();
         if (folder == null || tracks.isEmpty()) {
             showIdle();
             return;
