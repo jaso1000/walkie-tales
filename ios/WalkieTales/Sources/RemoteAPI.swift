@@ -129,6 +129,11 @@ extension PlayerViewController {
                 flash("Renamed to “\(to)”", 3)
                 libraryChanged()
             }
+        case "/api/history/clear": // remote → Settings → Music time: forget what was played, and every saved place
+            p.stop() // first: stopping saves the place
+            Store.clearHistory()
+            flash("Listen history cleared", 3)
+            (presentedViewController as? LibraryViewController)?.reload()
         case "/api/limit": // remote: {add: minutes} for today, or {off: true} for no limit today
             if (b["off"] as? Bool) == true { Limit.offToday() } else { Limit.add(max(0, min(600, (b["add"] as? NSNumber)?.intValue ?? 30))) }
             flash("More music time today ★", 4)
@@ -248,6 +253,7 @@ extension PlayerViewController {
         s["locked"] = UIAccessibility.isGuidedAccessEnabled
         s["nfc"] = "not on iPhone yet"
         s["screenOff"] = screenLocked
+        s["canClearHistory"] = true // the remote shows "Clear listen history" (1.63+)
         s["listenedToday"] = Int(Limit.listenedMs / 60_000)
         s["allowedToday"] = Limit.allowedToday ?? -1
         s["limitReached"] = Limit.reached(p.folder)

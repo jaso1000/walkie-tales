@@ -104,6 +104,10 @@ log "--- android update refused: $(curl -s -m 10 -X PUT -H "X-Pin: $PIN" --data-
 api -X POST -d '{"headphones_button":false}' $B/api/settings > /dev/null
 shot 12-no-headphones-button 2
 api -X POST -d '{"headphones_button":true}' $B/api/settings > /dev/null
+H='import json,sys; l=json.load(sys.stdin)["folders"]; print("played",sum(f["played"]>0 for f in l),"favourites",[f["name"] for f in l if f["favourite"]])'
+log "--- history before: $(api $B/api/library | python3 -c "$H")"
+log "--- clear history: $(api -X POST -d '{}' $B/api/history/clear | python3 -c 'import json,sys; s=json.load(sys.stdin); print("folder",s["folder"],"listened",s["listenedToday"])')"
+log "--- history after (played 0, same favourites): $(api $B/api/library | python3 -c "$H")"
 log "--- https log: $(xcrun simctl spawn "$DEV" log show --last 10m --style compact --predicate 'eventMessage CONTAINS "WalkieTales https"' 2>/dev/null | grep -v '^Timestamp' | tail -3 | tr '
 ' ' ')"
 log "--- crashes: $(ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -ci walkie || echo 0)"

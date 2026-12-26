@@ -507,8 +507,12 @@
   <div class="setpage" data-page="headphones" data-title="Headphones" data-words="bluetooth earphones earbuds pair speaker" hidden>
     <div class="card" id="setHeadphones"><div class="hint" style="text-align:left;margin:4px 0 0">Pair new headphones on the player: Grown-up settings → Headphones.</div></div>
   </div>
-  <div class="setpage" data-page="musictime" data-title="Music time" data-words="limit daily hours minutes screen time allowance" hidden>
+  <div class="setpage" data-page="musictime" data-title="Music time" data-words="limit daily hours minutes screen time allowance clear wipe reset listen history played" hidden>
     <div class="card" id="setLimit"></div>
+    <div class="card" id="setHistory" hidden><h2>Listen history</h2>
+      <div class="hint" style="text-align:left;margin:4px 0 0">Forgets what was played and where every book, podcast and album was up to, so they all start from the beginning. Favourites, cards and settings stay.</div>
+      <button class="btn danger wide" id="clearHistory" style="margin-top:10px">Clear listen history</button>
+    </div>
   </div>
   <div class="setpage" data-page="messages" data-title="Messages" data-words="voice record mum dad mom story microphone" hidden>
     <div class="card"><h2>Voice messages</h2>
@@ -2131,6 +2135,7 @@
       const whole = hit(p.dataset.title + ' ' + (p.dataset.words || ''));
       let shown = 0;
       p.querySelectorAll('.card').forEach(c => {
+        if (c.id === 'setHistory' && !(st && st.canClearHistory)) { c.hidden = true; return; }
         let n = 0;
         c.querySelectorAll(':scope > .set, :scope > button.wide').forEach(r => { const ok = whole || hit(r.textContent); r.hidden = !ok; if (ok) n++; });
         c.querySelectorAll(':scope > .hint, :scope > .row').forEach(r => r.hidden = !(whole || n > 0));
@@ -2305,6 +2310,10 @@
     none.onclick = () => api('/api/limit', { off: true }).then(() => { toast('No limit today'); poll(); setTimeout(showLimit, 800); }).catch(err);
     lr.appendChild(more); lr.appendChild(none); lim.appendChild(lr);
     $('#s_daily_limit').addEventListener('change', () => setTimeout(showLimit, 800));
+    $('#clearHistory').onclick = () => {
+      if (!confirm('Clear the listen history on ' + (cur ? label(cur) : 'this player') + '? Anything playing stops, and every saved place is forgotten. This can’t be undone.')) return;
+      api('/api/history/clear', {}).then(() => { toast('Listen history cleared'); poll(); setTimeout(showLimit, 800); }).catch(err);
+    };
     // Grown-up PIN: asked for instead of the sum on the player. The remote only knows whether one is set.
     const gp = el('div', 'set'); const gg = el('div', 'grow', 'Grown-up PIN'); const gs = el('small'); gs.id = 'gatePinState'; gg.appendChild(gs);
     const gset = el('button', 'btn ghost', 'Set'); gset.id = 'gatePinSet'; gset.style.cssText = 'flex:none;padding:8px 14px';
@@ -2325,6 +2334,7 @@
     $('#s_kid_name').onchange = (e) => save('kid_name', e.target.value.trim());
   }
   function showLimit() {
+    $('#setHistory').hidden = !(st && st.canClearHistory); // players from 1.63
     const t = $('#limitToday'); if (!t) return;
     const on = settings && +settings.daily_limit > 0;
     t.parentElement.querySelector('.row').hidden = !on;

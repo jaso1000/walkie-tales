@@ -578,6 +578,13 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
                 flash("More music time today ★", 4000);
                 break;
             }
+            case "/api/history/clear": { // remote → Settings → Music time: forget what was played, and every saved place
+                stopAll(); // first: stopping saves the place
+                clearHistory(prefs);
+                flash("Listen history cleared", 3000);
+                if (browsing) openBrowser();
+                break;
+            }
             case "/api/folder/rename": { // remote → "Find names": give the folder the real album or book name
                 String f = b.getString("folder");
                 File dir = RemoteServer.safeFolder(f), dst = RemoteServer.safeFolder(b.optString("to"));
@@ -707,6 +714,14 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         }
     }
 
+    /** Forgets when each folder was played, the saved places, the last folder and today's listening time.
+     *  Everything else (favourites, types, covers, shuffle, cards, settings) stays. */
+    static void clearHistory(SharedPreferences prefs) {
+        SharedPreferences.Editor e = prefs.edit();
+        for (String k : prefs.getAll().keySet()) if (k.startsWith("played:") || k.startsWith("pos:")) e.remove(k);
+        e.remove("last").remove("listen_day").remove("listen_ms").apply();
+    }
+
     /** A folder was renamed from the remote: carry its settings, cards and "last played" across. */
     void folderRenamed(String from, String to) {
         SharedPreferences.Editor e = prefs.edit();
@@ -796,6 +811,7 @@ public class MainActivity extends Activity implements NfcAdapter.ReaderCallback 
         s.put("screenOff", screenLocked);
         s.put("night", nightMode()); // 0 off, 1 orange night light, 2 green "OK to wake"
         int allowed = allowedToday();
+        s.put("canClearHistory", true); // the remote shows "Clear listen history" (1.63+)
         s.put("listenedToday", (int) (listenedTodayMs() / 60_000));
         s.put("allowedToday", allowed == Integer.MAX_VALUE ? -1 : allowed);
         s.put("limitReached", limitReached());

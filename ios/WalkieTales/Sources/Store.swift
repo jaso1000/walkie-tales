@@ -47,6 +47,13 @@ enum Store {
 
     static func set(_ k: String, _ v: Any?) { ud.set(v, forKey: k) }
 
+    /// Forgets when each folder was played, the saved places, the last folder and today's listening time.
+    /// Everything else (favourites, types, covers, shuffle, settings) stays.
+    static func clearHistory() {
+        for k in ud.dictionaryRepresentation().keys where k.hasPrefix("played:") || k.hasPrefix("pos:") { ud.removeObject(forKey: k) }
+        for k in ["last", "listen_day", "listen_ms"] { ud.removeObject(forKey: k) }
+    }
+
     /// The grown-up PIN asked for instead of the sum before settings: 4 to 8 digits, or none.
     static func gatePin() -> String {
         let s = ud.string(forKey: "gate_pin") ?? ""
